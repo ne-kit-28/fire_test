@@ -7,8 +7,6 @@ import cv2
 from imutils.video import VideoStream
 from picamera.array import PiRGBArray
 from picamera import PiCamera
-import sending_sms as sms  # sms.send_sms()
-import sending_email_image as send_email  # send_mail()
 import RPi.GPIO as GPIO
 import gui as gu
 
@@ -29,7 +27,7 @@ gu.main_gui()
 
 camera = PiCamera()
 camera.resolution = (320, 240)
-# camera.framerate = 32
+camera.framerate = 6
 rawCapture = PiRGBArray(camera, size=(320, 240))
 
 time.sleep(0.1)
@@ -72,8 +70,6 @@ for frame in camera.capture_continuous(rawCapture, format="bgr", use_video_port=
         iter += 1
         if iter > 5 and flag_sent == 0:
             cv2.imwrite(image_filename, image)
-            sms.send_sms()
-            send_email.send_mail(image_filename)
             flag_sent = 1
             iter = 0
 
