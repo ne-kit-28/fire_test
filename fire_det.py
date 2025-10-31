@@ -5,8 +5,7 @@ import imutils
 import time
 import cv2
 from imutils.video import VideoStream
-from picamera.array import PiRGBArray
-from picamera import PiCamera
+from picamera2 import Picamera2
 import RPi.GPIO as GPIO
 import gui as gu
 
@@ -18,28 +17,26 @@ from time import sleep
 
 # construct the argument parser and parse the arguments
 ap = argparse.ArgumentParser()
-ap.add_argument("-v", "--video", help="path to the video file")
 ap.add_argument("-a", "--min-area", type=int, default=500, help="minimum area size")
 args = vars(ap.parse_args())
 image_filename = 'fire_image.jpg'
 
 gu.main_gui()
 
-camera = PiCamera()
-camera.resolution = (320, 240)
-camera.framerate = 6
-rawCapture = PiRGBArray(camera, size=(320, 240))
-
+# initialize Picamera2
+picam2 = Picamera2()
+config = picam2.create_preview_configuration(main={"format": 'XRGB8888', "size": (320, 240)})
+picam2.configure(config)
+picam2.start()
 time.sleep(0.1)
 
 # initialize the first frame in the video stream
 firstFrame = None
 flag_sent = 0
-iter = 0
+iter_count = 0
 
-for frame in camera.capture_continuous(rawCapture, format="bgr", use_video_port=False):
-    image = frame.array
-    rawCapture.truncate(0)
+while True:
+    image = picam2.capture_array()
     text = "Normal"
 
     image = imutils.resize(image, width=500)
@@ -53,12 +50,11 @@ for frame in camera.capture_continuous(rawCapture, format="bgr", use_video_port=
 
     # compute the absolute difference between the current frame and first frame
     frameDelta = cv2.absdiff(firstFrame, gray)
-    # thresh = cv2.threshold(frameDelta, 25, 255, cv2.THRESH_BINARY)[1]
-    thresh = cv2.threshold(frameDelta, 100, 255, cv2.THRESH_BINARY)[1]  # 100
+    thresh = cv2.threshold(frameDelta, 100, 255, cv2.THRESH_BINARY)[1]
 
     # dilate the thresholded image to fill in holes, then find contours on thresholded image
     thresh = cv2.dilate(thresh, None, iterations=2)
-    (cnts, _) = cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cnts, _ = cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
     # loop over the contours
     for c in cnts:
@@ -67,14 +63,12 @@ for frame in camera.capture_continuous(rawCapture, format="bgr", use_video_port=
             continue
 
         text = "Fire Detected!"
-        iter += 1
-        if iter > 5 and flag_sent == 0:
+        iter_count += 1
+        if iter_count > 5 and flag_sent == 0:
             cv2.imwrite(image_filename, image)
-            flag_sent = 1
-            iter = 0
 
-    # cv2.imshow("Status", gray)
-    # cv2.moveWindow("Security Feed", 20, 20)
+            flag_sent = 1
+            iter_count = 0
 
     print(text)
     if text == "Fire Detected!":
@@ -83,15 +77,11 @@ for frame in camera.capture_continuous(rawCapture, format="bgr", use_video_port=
         GPIO.output(17, GPIO.LOW)
 
     key = cv2.waitKey(1) & 0xFF
-
-    # if the `q` key is pressed, break from the loop
     if key == ord("q"):
         break
 
     sleep(0.05)
 
 print('release')
-# cleanup the camera and close any open windows
-# camera.release()
 cv2.destroyAllWindows()
 GPIO.cleanup()
